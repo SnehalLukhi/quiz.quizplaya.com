@@ -32,15 +32,14 @@
     try {
       var url    = new URL(window.location.href);
       var params = url.searchParams;
-      var utmVal = params.get(UTM_KEY);
-      var isActive = (utmVal === UTM_VAL);
+      var utmKeys = [];
+      params.forEach(function (v, k) {
+        if (k.toLowerCase().indexOf('utm_') === 0) utmKeys.push(k);
+      });
+      var utmVal = utmKeys.length ? params.get(utmKeys[0]) : null;
 
-      if (isActive) {
+      if (utmKeys.length) {
         // UTM params URL se hata do (clean URL, back button me nahi aayega)
-        var utmKeys = [
-          'utm_campign', 'utm_source', 'utm_medium',
-          'utm_campaign', 'utm_term', 'utm_content', 'utm_id'
-        ];
         utmKeys.forEach(function(k) { params.delete(k); });
         var cleanUrl = url.pathname + (params.toString() ? '?' + params.toString() : '') + url.hash;
         history.replaceState(null, document.title, cleanUrl);
@@ -294,16 +293,24 @@
     isUtmSession = sessionStorage.getItem('qs_utm_session') === '1';
   } catch (e) {}
 
-  // UTM this visit OR already flagged UTM session -> no Watch Ad / no onload reward
-  if (!isInactive || isUtmSession) {
-    try {
-      sessionStorage.setItem('qs_utm_session', '1');
-    } catch (e) {}
-    dbg('Active (UTM) -> skip auto-reward (click-reward handles clicks)', null, '#888888');
+  // Non-UTM visit -> no popup at all
+  if (isInactive && !isUtmSession) {
+    dbg('Inactive (non-UTM) -> no popup', null, '#ffaa00');
     return;
   }
 
-  dbg('Inactive (non-UTM) -> Watch Ad popup', null, '#ffaa00');
+  // UTM visit (URL had utm_* or session flag set by click-reward) -> popup once per session
+  var POPUP_KEY = 'qs_utm_popup_shown';
+  try {
+    sessionStorage.setItem('qs_utm_session', '1');
+    if (sessionStorage.getItem(POPUP_KEY) === '1') {
+      dbg('UTM popup already shown this session', null, '#888888');
+      return;
+    }
+    sessionStorage.setItem(POPUP_KEY, '1');
+  } catch (e) {}
+
+  dbg('Active (UTM) -> Watch Ad popup (once per session)', null, '#88ff88');
   setTimeout(function () {
     launchRewardedAd(true);
   }, 1200);
